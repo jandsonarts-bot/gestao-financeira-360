@@ -52,7 +52,7 @@
       c.appendChild(mk('div',null,'360')).style.cssText='font:800 28px system-ui;width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,#00d4ff,#2f7bff);display:grid;place-items:center;margin:0 auto 16px;color:#fff';
       c.appendChild(mk('h2',null,'Acesso bloqueado')).style.margin='0 0 8px';
       c.appendChild(mk('p',null,d.aviso||'Há um pagamento pendente. Fale com o responsável pelo app para liberar seu acesso.'));
-      var b=mk('button','btn','Sair');b.type='button';b.onclick=function(){M.A.signOut(M.auth).then(function(){location.reload();});};
+      var b=mk('button','btn','Sair');b.type='button';b.onclick=function(){M.A.signOut(M.auth).then(function(){try{if(window.g360LimparLocal)window.g360LimparLocal();}catch(e){}location.reload();});};
       c.appendChild(b);o.appendChild(c);document.body.appendChild(o);
     }
   }
