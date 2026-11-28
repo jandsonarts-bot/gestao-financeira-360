@@ -506,3 +506,21 @@
   }
   setInterval(function(){try{montar();fixo();esconder();atualizar();}catch(e){}},900);
 })();
+(function(){
+  var feito=false;
+  var _s=window.splitAll;
+  window.splitAll=function(all){
+    _s(all);
+    if(feito||window.DEMO)return;
+    feito=true;
+    if(all&&all.length===0)setTimeout(zerar,0);
+  };
+  function zerar(){
+    function $(i){return document.getElementById(i);}
+    try{
+      ['renda','meta'].forEach(function(i){if($(i))$(i).value=0;});
+      if(window.CATN)CATN.forEach(function(c,i){var e=$('v'+i);if(e)e.value=0;});
+      if(window.calc)calc();
+    }catch(e){}
+  }
+})();
