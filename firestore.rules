@@ -1,18 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /data/users/{uid}/{doc=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function admin() {
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == 'jandsonarts@gmail.com';
     }
+    function bloq(u) {
+      return exists(/databases/$(database)/documents/assinaturas/$(u)) && get(/databases/$(database)/documents/assinaturas/$(u)).data.status == 'bloqueado';
+    }
+    // Dados de cada usuario: so o dono le e escreve
+    match /data/users/{uid}/{doc=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && !bloq(uid);
+    }
+    match /assinaturas/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || admin());
+      allow create: if request.auth != null && request.auth.uid == uid && request.resource.data.status == 'ativo';
+      allow update, delete: if admin();
+    }
+    // Dividas e pagamentos privados por usuario
+    match /dv/{uid}/items/{id} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && !bloq(uid);
+    }
+    match /pg/{uid}/items/{id} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && !bloq(uid);
+    }
+    // Colecoes antigas: so o criador le (usadas apenas na migracao)
     match /dividas/{id} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.criador == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.criador == request.auth.uid;
+      allow read: if request.auth != null && !bloq(request.auth.uid) && resource.data.criador == request.auth.uid;
+      allow create: if request.auth != null && !bloq(request.auth.uid) && request.resource.data.criador == request.auth.uid;
+      allow update, delete: if request.auth != null && !bloq(request.auth.uid) && resource.data.criador == request.auth.uid;
     }
     match /pagamentos/{id} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.quem == request.auth.uid;
-      allow delete: if request.auth != null;
+      allow read: if request.auth != null && !bloq(request.auth.uid) && resource.data.quem == request.auth.uid;
+      allow create: if request.auth != null && !bloq(request.auth.uid) && request.resource.data.quem == request.auth.uid;
+      allow delete: if request.auth != null && !bloq(request.auth.uid) && resource.data.quem == request.auth.uid;
       allow update: if false;
     }
   }
