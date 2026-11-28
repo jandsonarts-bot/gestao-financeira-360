@@ -877,7 +877,7 @@
     }
     return null;
   }
-  function analisarPlanilha(rows,XL){
+  function analisarPlanilha(rows,XL,modo){
     var cab=achaCab(rows);if(!cab)return [];
     var c=cab.c,tmp=[],neg=false;
     for(var i=cab.i+1;i<rows.length;i++){
@@ -895,7 +895,9 @@
     return tmp.map(function(x){
       var tipo=x.t,inc=false;
       if(!tipo){
-        if(x.v<0)tipo='s';
+        if(modo==='fatura')tipo=x.v>0?'s':'e';
+        else if(modo==='conta')tipo=x.v<0?'s':'e';
+        else if(x.v<0)tipo='s';
         else if(/(debito|saida|despesa|compra|pagamento|^d$)/.test(x.th))tipo='s';
         else if(/(credito|entrada|receita|deposito|^c$)/.test(x.th))tipo='e';
         else if(neg)tipo='e';
@@ -906,7 +908,7 @@
       return {data:x.data,desc:x.desc.slice(0,80),valor:Math.round(Math.abs(x.v)*100)/100,tipo:tipo,cat:adivinhaCat(x.desc),sel:true,incerto:inc,dup:false};
     });
   }
-  async function lerPlanilha(file){
+  async function lerPlanilha(file,modo){
     var XL=await carregarXlsx(),buf=await file.arrayBuffer(),wb;
     if(/\.(csv|txt)$/i.test(file.name)){
       var tx;try{tx=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){tx=new TextDecoder('windows-1252').decode(buf);}
@@ -919,7 +921,7 @@
     wb.SheetNames.forEach(function(nm){
       var rows=XL.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''});
       if(!linhas.length)linhas=rows.slice(0,40).map(function(r){return r.map(txt).join(' | ');});
-      itens=itens.concat(analisarPlanilha(rows,XL));
+      itens=itens.concat(analisarPlanilha(rows,XL,modo));
     });
     return {itens:itens,linhas:linhas};
   }
@@ -945,6 +947,73 @@
     b.appendChild(h);b.appendChild(n);b.appendChild(inp);b.appendChild(m);
     L.parentNode.insertBefore(b,L);
   }
+  /* ---- Integração com o cartão "Anexar extrato do banco" (aba Mais) ---- */
+  function paraXt(itens){
+    return itens.map(function(o){return {data:o.data,desc:o.desc,v:o.valor,tipo:o.tipo==='e'?'entrada':'saida'};});
+  }
+  function ajustarXt(){
+    var inp=$('xtArq');if(!inp||inp.getAttribute('data-g360'))return;
+    inp.setAttribute('data-g360','1');
+    inp.accept='.csv,.ofx,.txt,.qfx,.xlsx,.xls,.pdf,application/pdf,image/*';
+    var note=inp.previousElementSibling;
+    if(note&&/Aceita arquivo/.test(note.textContent))note.innerHTML='Aceita <b>XLSX</b>, <b>CSV</b>, <b>OFX</b> e <b>PDF</b> (baixe no app ou site do seu banco) e também foto ou print do extrato. Planilhas, CSV, OFX e PDF são lidos aqui mesmo, sem sair do seu aparelho. Fotos e prints são lidos pelo Claude.';
+    var tl=$('xtTodos');
+    if(tl&&tl.parentNode&&!$('xtEnt')){
+      var lb=document.createElement('label');lb.className='note';lb.style.cssText='display:flex;align-items:center;gap:8px;margin:0 0 8px';
+      lb.innerHTML='<input type="checkbox" id="xtEnt" checked> Importar também as entradas como receitas';
+      tl.parentNode.parentNode.insertBefore(lb,tl.parentNode.nextSibling);
+    }
+    var ms=$('xtMsg');
+    if(ms&&!$('xtMsgEnt')){var d=document.createElement('div');d.className='msg';d.id='xtMsgEnt';ms.parentNode.insertBefore(d,ms.nextSibling);}
+  }
+  document.addEventListener('change',async function(ev){
+    var inp=ev.target;if(!inp||inp.id!=='xtArq')return;
+    var f=inp.files&&inp.files[0];if(!f)return;
+    var nome=f.name.toLowerCase(),pdf=/\.pdf$/.test(nome)||f.type==='application/pdf',xls=/\.(xlsx|xls)$/.test(nome);
+    if(!pdf&&!xls)return;
+    ev.stopImmediatePropagation();
+    var m=$('xtLer');m.className='msg';m.textContent='Lendo '+f.name+'…';
+    if($('xtMsg'))$('xtMsg').textContent='';if($('xtMsgEnt'))$('xtMsgEnt').textContent='';
+    try{
+      var itens;
+      if(xls){var r=await lerPlanilha(f,($('xtModo')||{}).value);itens=r.itens;}
+      else{
+        var du=await new Promise(function(ok,er){var fr=new FileReader();fr.onload=function(){ok(String(fr.result));};fr.onerror=er;fr.readAsDataURL(f);});
+        itens=analisar(await lerLinhas(du),window.hojeMes?hojeMes():'');
+      }
+      if(!itens.length){
+        m.className='msg err';m.textContent='Não encontrei lançamentos nesse arquivo. Se for PDF escaneado (imagem), anexe um print como imagem ou exporte em XLSX/CSV.';
+        window.xtPreparar([]);inp.value='';return;
+      }
+      window.xtPreparar(paraXt(itens));
+      m.className='msg';m.textContent=itens.length+' lançamentos lidos. Confira abaixo antes de importar.';
+    }catch(e){
+      m.className='msg err';
+      m.textContent=(e&&e.name==='PasswordException')?'PDF com senha: tire a senha e tente de novo.':'Não consegui ler esse arquivo (precisa de internet na primeira vez).';
+    }
+    inp.value='';
+  },true);
+  document.addEventListener('click',async function(ev){
+    var b=ev.target&&ev.target.closest?ev.target.closest('#btXtImp'):null;if(!b)return;
+    var ck=$('xtEnt');if(!ck||!ck.checked)return;
+    var todos=window.xt||[],lista=todos.filter(function(o){return o.tipo==='entrada';});
+    if(!lista.length)return;
+    var temSaida=todos.some(function(o){return o.tipo==='saida'&&o.sel;});
+    var rs=window.receitas||[],docs=[],cont={};
+    lista.forEach(function(o){
+      var mes=String(o.data).slice(0,7),ds=String(o.desc).slice(0,40).toLowerCase();
+      if(rs.some(function(r){return String(r.mes)===mes&&Math.abs((+r.valor||0)-o.v)<0.011&&String(r.desc||'').toLowerCase()===ds;}))return;
+      var k=o.data+'|'+o.desc+'|'+o.v;cont[k]=(cont[k]||0)+1;
+      docs.push({id:'r'+hash('xt|'+k+'|'+cont[k]),desc:String(o.desc).slice(0,40),valor:o.v,rec:'u',mes:mes,ate:'',dia:o.data,origem:'extrato'});
+    });
+    var me=$('xtMsgEnt');
+    if(!temSaida)ev.stopImmediatePropagation();
+    if(!docs.length){if(!temSaida&&me){me.className='msg err';me.textContent='Nada novo para importar.';}return;}
+    try{
+      await saveMany(docs);
+      if(me){me.className='msg';me.textContent=docs.length+' entrada(s) importada(s) como receitas.';}
+    }catch(e){if(me){me.className='msg err';me.textContent='Não consegui salvar as entradas.';}}
+  },true);
   window.g360ImportarExtrato={lerLinhas:lerLinhas,analisar:analisar,abrir:abrir,lerPlanilha:lerPlanilha,analisarPlanilha:analisarPlanilha};
-  setInterval(function(){try{ligar();}catch(e){}try{montarPlan();}catch(e){}},900);
+  setInterval(function(){try{ligar();}catch(e){}try{montarPlan();}catch(e){}try{ajustarXt();}catch(e){}},900);
 })();
