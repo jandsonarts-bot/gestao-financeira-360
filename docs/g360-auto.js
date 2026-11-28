@@ -723,8 +723,8 @@
     });
   }
 
-  function abrir(ext,linhas){
-    var itens=analisar(linhas,ext.mes);marcarDuplicados(itens);
+  function abrir(ext,linhas,pre){
+    var itens=pre||analisar(linhas,ext.mes);marcarDuplicados(itens);
     var ov=document.createElement('div');ov.id='impOv';
     ov.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center';
     var bx=document.createElement('div');
@@ -738,7 +738,7 @@
       var h=document.createElement('h2');h.textContent='Importar: '+ext.desc;h.style.margin='0 0 6px';bx.appendChild(h);
       if(!itens.length){
         var n=document.createElement('div');n.className='note';
-        n.textContent='Não encontrei lançamentos nesse PDF. Se ele for uma imagem escaneada, não dá para ler. Abaixo está o texto que consegui extrair.';
+        n.textContent='Não encontrei lançamentos nesse arquivo (se for PDF, pode ser imagem escaneada). Abaixo está o que consegui ler.';
         bx.appendChild(n);
         var dt=document.createElement('pre');dt.style.cssText='white-space:pre-wrap;font-size:11px;max-height:40vh;overflow:auto;background:var(--bg,#eee);padding:8px;border-radius:8px';
         dt.textContent=linhas.slice(0,60).join('\n')||'(sem texto)';bx.appendChild(dt);
@@ -825,6 +825,126 @@
       var x=row.querySelector('.x');row.insertBefore(b,x||null);row.setAttribute('data-imp',ext.id);
     });
   }
-  window.g360ImportarExtrato={lerLinhas:lerLinhas,analisar:analisar,abrir:abrir};
-  setInterval(function(){try{ligar();}catch(e){}},900);
+  /* ---- Importação de planilha (XLSX / CSV) ---- */
+  var XLS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  function carregarXlsx(){
+    if(window.XLSX)return Promise.resolve(window.XLSX);
+    if(window.__g360Xlsx)return window.__g360Xlsx;
+    window.__g360Xlsx=new Promise(function(ok,erro){
+      var s=document.createElement('script');s.src=XLS;
+      s.onload=function(){ok(window.XLSX);};
+      s.onerror=function(){window.__g360Xlsx=null;erro(new Error('cdn'));};
+      document.head.appendChild(s);
+    });
+    return window.__g360Xlsx;
+  }
+  function txt(v){return v==null?'':String(v).trim();}
+  function norm(s){return txt(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');}
+  function numBR(v){
+    if(typeof v==='number')return v;
+    var s=txt(v).replace(/R\$|\s/g,'');if(!s)return NaN;
+    var neg=/^-|-$|^\(.*\)$/.test(s);
+    s=s.replace(/[^0-9.,]/g,'');if(!s)return NaN;
+    if(s.indexOf(',')>=0)s=s.replace(/\./g,'').replace(',','.');
+    else if((s.match(/\./g)||[]).length>1)s=s.replace(/\./g,'');
+    var n=parseFloat(s);if(isNaN(n))return NaN;
+    return neg?-n:n;
+  }
+  function dataIso(v,XL){
+    if(v instanceof Date){var d=new Date(v.getTime()+12*3600e3);return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate());}
+    if(typeof v==='number'&&v>20000&&v<80000){var o=XL.SSF.parse_date_code(v);return o?o.y+'-'+p2(o.m)+'-'+p2(o.d):null;}
+    var s=txt(v),m;
+    if((m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s)))return m[1]+'-'+m[2]+'-'+m[3];
+    if((m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})/.exec(s))){
+      var y=+m[3];if(y<100)y+=2000;if(+m[2]<1||+m[2]>12||+m[1]<1||+m[1]>31)return null;
+      return y+'-'+p2(m[2])+'-'+p2(m[1]);
+    }
+    return null;
+  }
+  function achaCab(rows){
+    for(var i=0;i<Math.min(rows.length,40);i++){
+      var r=rows[i]||[],c={data:-1,desc:-1,valor:-1,tipo:-1,ent:-1,sai:-1};
+      for(var j=0;j<r.length;j++){
+        var h=norm(r[j]);if(!h)continue;
+        if(c.data<0&&/^(data|date|dt)\b|^data (da|do) /.test(h))c.data=j;
+        else if(c.ent<0&&/^(entradas?|creditos?|recebid[oa]s?|receitas?)$/.test(h))c.ent=j;
+        else if(c.sai<0&&/^(saidas?|debitos?|pag[oa]s?|despesas?)$/.test(h))c.sai=j;
+        else if(c.desc<0&&/(descri|historico|lancamento|estabelecimento|detalhe|titulo|beneficiario|favorecido|nome|movimenta)/.test(h))c.desc=j;
+        else if(c.tipo<0&&/(^tipo|natureza|^d\/c|^c\/d|operacao)/.test(h))c.tipo=j;
+        else if(c.valor<0&&/(valor|amount|quantia|montante)/.test(h))c.valor=j;
+      }
+      if(c.data>=0&&c.desc>=0&&(c.valor>=0||c.ent>=0||c.sai>=0))return {i:i,c:c};
+    }
+    return null;
+  }
+  function analisarPlanilha(rows,XL){
+    var cab=achaCab(rows);if(!cab)return [];
+    var c=cab.c,tmp=[],neg=false;
+    for(var i=cab.i+1;i<rows.length;i++){
+      var r=rows[i]||[],data=dataIso(r[c.data],XL);if(!data)continue;
+      var desc=txt(r[c.desc]).replace(/\s+/g,' ');if(desc.length<2)continue;
+      if(RE_PULAR.test(desc)||RE_PULAR2.test(desc))continue;
+      var v=NaN,t=null;
+      if(c.valor>=0)v=numBR(r[c.valor]);
+      if((isNaN(v)||v===0)&&c.ent>=0){var ve=numBR(r[c.ent]);if(!isNaN(ve)&&ve!==0){v=Math.abs(ve);t='e';}}
+      if((isNaN(v)||v===0)&&c.sai>=0){var vs=numBR(r[c.sai]);if(!isNaN(vs)&&vs!==0){v=Math.abs(vs);t='s';}}
+      if(isNaN(v)||v===0)continue;
+      if(v<0)neg=true;
+      tmp.push({data:data,desc:desc,v:v,t:t,th:c.tipo>=0?norm(r[c.tipo]):''});
+    }
+    return tmp.map(function(x){
+      var tipo=x.t,inc=false;
+      if(!tipo){
+        if(x.v<0)tipo='s';
+        else if(/(debito|saida|despesa|compra|pagamento|^d$)/.test(x.th))tipo='s';
+        else if(/(credito|entrada|receita|deposito|^c$)/.test(x.th))tipo='e';
+        else if(neg)tipo='e';
+        else if(RE_ENT.test(x.desc))tipo='e';
+        else if(RE_SAI.test(x.desc))tipo='s';
+        else{tipo='s';inc=true;}
+      }
+      return {data:x.data,desc:x.desc.slice(0,80),valor:Math.round(Math.abs(x.v)*100)/100,tipo:tipo,cat:adivinhaCat(x.desc),sel:true,incerto:inc,dup:false};
+    });
+  }
+  async function lerPlanilha(file){
+    var XL=await carregarXlsx(),buf=await file.arrayBuffer(),wb;
+    if(/\.(csv|txt)$/i.test(file.name)){
+      var tx;try{tx=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){tx=new TextDecoder('windows-1252').decode(buf);}
+      var ls=tx.split(/\r?\n/).filter(function(l){return l.trim();}).slice(0,12).join('\n');
+      var ps=(ls.match(/;/g)||[]).length,vg=(ls.match(/,/g)||[]).length,tb=(ls.match(/\t/g)||[]).length;
+      var fs=(tb>ps&&tb>vg)?'\t':(ps>=vg?';':',');
+      wb=XL.read(tx,{type:'string',FS:fs,raw:true});
+    }else{wb=XL.read(buf,{type:'array',cellDates:true});}
+    var itens=[],linhas=[];
+    wb.SheetNames.forEach(function(nm){
+      var rows=XL.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''});
+      if(!linhas.length)linhas=rows.slice(0,40).map(function(r){return r.map(txt).join(' | ');});
+      itens=itens.concat(analisarPlanilha(rows,XL));
+    });
+    return {itens:itens,linhas:linhas};
+  }
+  function montarPlan(){
+    var L=$('pdfLista');if(!L||$('impPlan'))return;
+    var b=document.createElement('div');b.id='impPlan';b.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid var(--bd,#ddd)';
+    var h=document.createElement('h2');h.textContent='Importar planilha do banco';h.style.margin='0 0 6px';
+    var n=document.createElement('div');n.className='note';n.style.margin='0 0 10px';
+    n.textContent='No app do banco, exporte o extrato em XLSX (ou CSV) e escolha o arquivo aqui. Os lançamentos aparecem para você conferir antes de importar.';
+    var inp=document.createElement('input');inp.type='file';inp.id='impPlanArq';
+    inp.accept='.xlsx,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv';
+    var m=document.createElement('div');m.className='msg';m.id='impPlanMsg';
+    inp.onchange=async function(){
+      var f=inp.files&&inp.files[0];if(!f)return;
+      m.className='msg';m.textContent='Lendo planilha…';
+      try{
+        var r=await lerPlanilha(f);
+        m.textContent='';
+        abrir({id:'p'+hash(f.name+'|'+f.size),desc:f.name.slice(0,40),mes:''},r.linhas,r.itens);
+      }catch(e){m.className='msg err';m.textContent='Não consegui ler essa planilha (precisa de internet na primeira vez).';}
+      inp.value='';
+    };
+    b.appendChild(h);b.appendChild(n);b.appendChild(inp);b.appendChild(m);
+    L.parentNode.insertBefore(b,L);
+  }
+  window.g360ImportarExtrato={lerLinhas:lerLinhas,analisar:analisar,abrir:abrir,lerPlanilha:lerPlanilha,analisarPlanilha:analisarPlanilha};
+  setInterval(function(){try{ligar();}catch(e){}try{montarPlan();}catch(e){}},900);
 })();
