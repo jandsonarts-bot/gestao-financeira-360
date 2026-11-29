@@ -1,4 +1,4 @@
-/* Gestão 360 - Segurança v1.2
+/* Gestão 360 - Segurança v1.3
    1) Tela de entrada obrigatória (e-mail + senha, primeiro acesso com cadastro, Google).
    2) Dados locais do aparelho separados por usuário (nunca aparecem para outra conta).
    3) Bloqueio por digital/rosto do aparelho (WebAuthn) opcional, com tela de desbloqueio. */
@@ -214,6 +214,7 @@
         .then(function () { return limpa(F.collection(db, 'pg/' + uid + '/items')); })
         .then(function () { return limpa(F.query(F.collection(db, 'dividas'), F.where('criador', '==', uid))); })
         .then(function () { return limpa(F.query(F.collection(db, 'pagamentos'), F.where('quem', '==', uid))); })
+        .then(function () { return F.deleteDoc(F.doc(db, 'clientes', uid)).catch(function () {}); })
         .then(function () { return F.deleteDoc(F.doc(db, 'assinaturas', uid)).catch(function () {}); });
     }).then(function () {
       window.__g360Gate = true;
@@ -276,13 +277,20 @@
     c.appendChild(r);
     var o = el('button', LK, 'Entrar com outra conta'); o.type = 'button'; o.onclick = sair; c.appendChild(o);
   }
+  /* Registra no servidor a versão em uso; as regras do Firestore só liberam os dados para versão atual. */
+  function registrar(u) {
+    return import(B + 'firebase-firestore.js').then(function (F) {
+      var db = F.getFirestore(ST.app);
+      return F.setDoc(F.doc(db, 'clientes', u.uid), { n: NUM, v: VER, em: u.email || '', t: F.serverTimestamp() });
+    }).catch(function () {});
+  }
   function falha() {
     var c = card();
     c.appendChild(el('div', 'font:700 18px system-ui;text-align:center', 'Sem conexão'));
     c.appendChild(el('div', 'font-size:13px;color:#8fa6c9;text-align:center', 'Conecte-se à internet para entrar com segurança.'));
     var b = el('button', BT, 'Tentar de novo'); b.type = 'button'; b.onclick = function () { location.reload(); }; c.appendChild(b);
   }
-  var VER = '2.7';
+  var VER = '2.8', NUM = 8;
   function checarVersao() {
     return fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       var nova = String((j && j.versao) || '');
@@ -319,7 +327,7 @@
         if (dono(u)) return;
         try { sessionStorage.removeItem('g360_rl'); } catch (e) {}
         if (!u.emailVerified) { telaVerificar(u); return; }
-        if (lerBio() && bioOk()) telaBloqueio(); else liberar();
+        registrar(u).then(function () { if (lerBio() && bioOk()) telaBloqueio(); else liberar(); });
       });
     }).catch(falha);
   }
