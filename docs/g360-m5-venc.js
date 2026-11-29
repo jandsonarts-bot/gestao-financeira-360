@@ -60,6 +60,7 @@
     out.sort(function(a,b){return a.dias-b.dias;});
     return out;
   }
+  window.g360Prox=proximos;window.g360Rotulo=rotulo;
   function rotulo(d,dt){
     var dm=p2(dt.getDate())+'/'+p2(dt.getMonth()+1);
     if(d<0)return 'atrasado '+(-d)+(d===-1?' dia':' dias')+' · '+dm;

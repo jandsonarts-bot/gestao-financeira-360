@@ -1,6 +1,6 @@
-/* g360 3.4: carregador dos modulos (mesma ordem de antes; cada modulo leva a versao no endereco) */
+/* g360 3.5: carregador dos modulos (mesma ordem de antes; cada modulo leva a versao no endereco) */
 (function(){
-  var V='3.4',L=["g360-m1-base.js","g360-m2-home.js","g360-m3-extrato.js","g360-m4-parcelas.js","g360-m5-venc.js","g360-m6-pro.js"];
+  var V='3.5',L=["g360-m1-base.js","g360-m2-home.js","g360-m3-extrato.js","g360-m4-parcelas.js","g360-m5-venc.js","g360-m7-notif.js","g360-m6-pro.js"];
   if(document.readyState==='loading'){
     for(var i=0;i<L.length;i++)document.write('<script src="'+L[i]+'?v='+V+'"><\/script>');
   }else{
