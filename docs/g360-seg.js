@@ -1,4 +1,4 @@
-/* Gestão 360 - Segurança v1.1
+/* Gestão 360 - Segurança v1.2
    1) Tela de entrada obrigatória (e-mail + senha, primeiro acesso com cadastro, Google).
    2) Dados locais do aparelho separados por usuário (nunca aparecem para outra conta).
    3) Bloqueio por digital/rosto do aparelho (WebAuthn) opcional, com tela de desbloqueio. */
@@ -282,7 +282,30 @@
     c.appendChild(el('div', 'font-size:13px;color:#8fa6c9;text-align:center', 'Conecte-se à internet para entrar com segurança.'));
     var b = el('button', BT, 'Tentar de novo'); b.type = 'button'; b.onclick = function () { location.reload(); }; c.appendChild(b);
   }
-  function iniciar() {
+  var VER = '2.7';
+  function checarVersao() {
+    return fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var nova = String((j && j.versao) || '');
+      var tent = 0; try { tent = +(sessionStorage.getItem('g360_vtry') || 0); } catch (e) {}
+      if (!nova || nova === VER) { try { sessionStorage.removeItem('g360_vtry'); } catch (e) {} return true; }
+      if (tent >= 2) return true;
+      try { sessionStorage.setItem('g360_vtry', String(tent + 1)); } catch (e) {}
+      ov.innerHTML = '';
+      ov.appendChild(el('div', 'margin-top:30vh;font:600 16px system-ui', 'Atualizando para a versão ' + nova + '…'));
+      var urls = [location.pathname];
+      [].forEach.call(document.querySelectorAll('script[src]'), function (x) { try { var u = new URL(x.src, location.href); if (u.origin === location.origin) urls.push(u.pathname + u.search); } catch (e) {} });
+      var ps = urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); });
+      var lim = [];
+      try { if (window.caches) lim.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+      try { if (navigator.serviceWorker) lim.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+      return Promise.all(ps.concat(lim)).catch(function () {}).then(function () {
+        location.replace(location.pathname + '?v=' + encodeURIComponent(nova) + '&t=' + Date.now());
+        return false;
+      });
+    }).catch(function () { return true; });
+  }
+  function iniciar() { checarVersao().then(function (ok) { if (ok) iniciar2(); }); }
+  function iniciar2() {
     if (!window.claude) { liberar(); return; }
     window.claude.use('user').then(function (us) {
       if (!us) { liberar(); return; }
