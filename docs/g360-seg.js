@@ -290,7 +290,7 @@
     c.appendChild(el('div', 'font-size:13px;color:#8fa6c9;text-align:center', 'Conecte-se à internet para entrar com segurança.'));
     var b = el('button', BT, 'Tentar de novo'); b.type = 'button'; b.onclick = function () { location.reload(); }; c.appendChild(b);
   }
-  var VER = '2.8', NUM = 8;
+  var VER = '2.9', NUM = 8;
   function checarVersao() {
     return fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       var nova = String((j && j.versao) || '');
