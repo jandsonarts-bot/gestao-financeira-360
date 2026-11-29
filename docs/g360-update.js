@@ -3,6 +3,7 @@
   function mk(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
   var S='font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--bd,#999);background:var(--neu,#eee);color:var(--tx,#222);';
   var ver=null;
+  function recarregar(){var l=[].slice.call(document.scripts).map(function(s){return s.src;}).filter(function(s){return s&&s.indexOf(location.origin)===0;});Promise.all(l.map(function(s){return fetch(s,{cache:'reload'}).catch(function(){});})).then(function(){location.reload();},function(){location.reload();});}
   function pegar(){return fetch('versao.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();});}
   function selo(v){
     var s=$('g360Ver');
@@ -15,7 +16,7 @@
     b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99998;background:#2f7bff;color:#fff;padding:12px 14px;text-align:center;font:600 14px system-ui,sans-serif;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap';
     b.appendChild(mk('span',null,'Nova atualização '+v+' disponível.'));
     var bt=mk('button',null,'Atualizar agora');bt.type='button';bt.style.cssText='font:inherit;padding:6px 12px;border-radius:8px;border:0;background:#fff;color:#0b1630;cursor:pointer';
-    bt.onclick=function(){location.reload();};b.appendChild(bt);document.body.appendChild(b);
+    bt.onclick=function(){recarregar();};b.appendChild(bt);document.body.appendChild(b);
   }
   function checar(){
     pegar().then(function(j){
@@ -28,7 +29,7 @@
   var oculto=false;
   document.addEventListener('visibilitychange',function(){
     if(document.hidden){oculto=true;return;}
-    if(oculto){oculto=false;pegar().then(function(j){if(ver!==null&&j.versao!==ver)location.reload();}).catch(function(){});}
+    if(oculto){oculto=false;pegar().then(function(j){if(ver!==null&&j.versao!==ver)recarregar();}).catch(function(){});}
   });
 
   // salvar valores do simulador e adicionar valor por categoria
