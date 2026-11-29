@@ -152,7 +152,7 @@
   function $(i){return document.getElementById(i);}
   var t0=Date.now();
   var ICONES=['💳','🍽️','🚗','⚡','💧','🛒','🛍️','🏠','📱','🎓','💊','🐶','🎁','🧴','✈️','⛽','📦','🍔','🎮','🏦'];
-  var SUG=[{nome:'Cartão Alexandre',valor:454.2,icone:'💳',parcAtual:1,parcTotal:6,pagoEm:'2026-11-23'},{nome:'Cantina Antonella',valor:0,icone:'🍽️'},{nome:'Uber',valor:0,icone:'🚗'},{nome:'Água',valor:0,icone:'💧'},{nome:'Energia',valor:0,icone:'⚡'}];
+  var SUG=[{nome:'Cartão de crédito',valor:0,icone:'💳'},{nome:'Cantina',valor:0,icone:'🍽️'},{nome:'Uber',valor:0,icone:'🚗'},{nome:'Água',valor:0,icone:'💧'},{nome:'Energia',valor:0,icone:'⚡'}];
   var css=document.createElement('style');
   css.textContent='#hmNovoW{margin-top:12px}#hmNovo,#hmSug{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:12px 14px;margin-top:10px}'+
     '#hmSug{border-style:dashed;border-color:var(--ac);font-size:13px}#hmSug .bt{display:flex;gap:8px;margin-top:8px}'+
@@ -176,7 +176,7 @@
     w.innerHTML='<button type="button" class="btn" id="hmNovoBt" style="width:100%">+ Novo pagamento</button><div id="hmSug" style="display:none"></div><div id="hmNovo" style="display:none">'
      +'<b>Novo pagamento</b>'
      +'<div class="qk" id="nvQk"></div>'
-     +'<label>Nome<input type="text" id="nvNome" maxlength="30" placeholder="Ex.: Cartão Alexandre"></label>'
+     +'<label>Nome<input type="text" id="nvNome" maxlength="30" placeholder="Ex.: Cartão de crédito"></label>'
      +'<label>Valor (R$)<input type="number" id="nvValor" min="0" step="0.01"></label>'
      +'<label>Tipo<select id="nvTipo"><option value="u">Mensal ou avulso</option><option value="p">Parcelado</option></select></label>'
      +'<div id="nvPar" style="display:none"><label>Total de parcelas<input type="number" id="nvTotal" min="2" step="1"></label>'
@@ -224,11 +224,11 @@
   function sugestao(){
     var s=$('hmSug');if(!s)return;
     var f=falta();
-    var mostrar=!flag()&&f.length>0&&Date.now()-t0>5000;
+    var mostrar=false;
     s.style.display=mostrar?'':'none';
     if(mostrar&&!s._ok){
       s._ok=1;
-      s.innerHTML='<b>Adicionar sugestões?</b><div style="margin-top:4px">Cartão Alexandre (6 parcelas de R$ 454,20, 1 paga em 23/11), Cantina Antonella, Uber, Água e Energia.</div><div class="bt"><button type="button" class="btn" id="sugSim">Adicionar</button><button type="button" class="btn sec" id="sugNao">Agora não</button></div>';
+      s.innerHTML='<b>Adicionar sugestões?</b><div style="margin-top:4px">Cartão de crédito, Cantina, Uber, Água e Energia.</div><div class="bt"><button type="button" class="btn" id="sugSim">Adicionar</button><button type="button" class="btn sec" id="sugNao">Agora não</button></div>';
     }
   }
   function realce(){
@@ -1016,4 +1016,21 @@
   },true);
   window.g360ImportarExtrato={lerLinhas:lerLinhas,analisar:analisar,abrir:abrir,lerPlanilha:lerPlanilha,analisarPlanilha:analisarPlanilha};
   setInterval(function(){try{ligar();}catch(e){}try{montarPlan();}catch(e){}try{ajustarXt();}catch(e){}},900);
+})();
+
+(function(){
+  var ADM='jandsonarts@gmail.com',n=0;
+  function semente(e){var nm=String(e.nome||'').toLowerCase();
+    if(nm==='cartão alexandre')return +e.valor===454.2&&+e.parcTotal===6&&String(e.pagoEm||'')==='2026-11-23';
+    return ['cantina antonella','uber','água','energia'].indexOf(nm)>=0&&!(+e.valor)&&!(+e.parcTotal);}
+  var t=setInterval(function(){
+    n++;if(n>40){clearInterval(t);return;}
+    var em=String(window.g360Email||'').toLowerCase();
+    if(!em||!window.extras||!window.extras.length||!window.delDoc)return;
+    clearInterval(t);
+    if(em===ADM)return;
+    var k='g360_limpa27_'+em;
+    try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){return;}
+    window.extras.filter(semente).forEach(function(e){try{window.delDoc(e.id);}catch(x){}});
+  },1000);
 })();
