@@ -60,7 +60,7 @@
       var row=document.createElement('div');row.className='item';
       if(r.foto){
         var im=document.createElement('img');im.src=r.foto;im.alt='Comprovante';im.style.cssText='width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:pointer';
-        im.onclick=function(){var w=window.open();if(w){w.document.write('<img style="max-width:100%" src="'+r.foto+'">');}};
+        im.onclick=function(){if(!/^(data:image\/|https:\/\/)/i.test(String(r.foto||'')))return;var w=window.open();if(w){var g=w.document.createElement('img');g.style.maxWidth='100%';g.src=r.foto;w.document.body.appendChild(g);}};
         row.appendChild(im);
       }
       var a=document.createElement('span');a.textContent=r.desc+' · '+dbr(r.data);
