@@ -1121,7 +1121,28 @@ function onboarding(){openModal(`<div class="modal-in"><h2>Loja Vita na nuvem<sm
   <button class="opt" data-act="cloudstart" data-v="aparelho"><b>Levar o que está neste aparelho${en('Upload this device’s data')}</b><small>Envia para a nuvem os pedidos e o estoque salvos aqui.</small></button></div>`)}
 ACT.cloudstart=d=>{let st;if(d.v==='exemplo')st=seed();else if(d.v==='catalogo'){st=seed();st.orders=[];st.nfs=[];st.movs=[];st.seq=1001;st.products.forEach(p=>p.sizes.forEach(s=>p.estoque[s]=0))}else st=S;
   S=st;closeModal();cloudSave();render();toast('Loja Vita salva na nuvem · Saved to the cloud')};
-ACT.cloudlogin=()=>{const p=new A.GoogleAuthProvider();A.signInWithPopup(auth,p).catch(e=>{if(e&&/popup/.test(e.code||''))A.signInWithRedirect(auth,p);else toast('Não foi possível entrar. Tente de novo.')})};
+/* login por e-mail e senha dentro da página (sem janela separada); Google fica como opção */
+const ERR={'auth/invalid-credential':'E-mail ou senha incorretos.','auth/invalid-login-credentials':'E-mail ou senha incorretos.','auth/wrong-password':'E-mail ou senha incorretos.','auth/user-not-found':'Não existe conta com este e-mail. Toque em "Criar conta".','auth/email-already-in-use':'Este e-mail já tem conta. Toque em "Entrar".','auth/weak-password':'A senha precisa ter pelo menos 6 caracteres.','auth/invalid-email':'E-mail inválido.','auth/missing-password':'Digite a senha.','auth/too-many-requests':'Muitas tentativas. Espere alguns minutos.','auth/network-request-failed':'Sem internet. Verifique a conexão.'};
+const lgMsg=(t,ok)=>{const m=document.querySelector('#lg-msg');if(m){m.textContent=t;m.style.color=ok?'var(--go-text,#5F7D00)':'#C0392B'}};
+const lgVals=()=>[(document.querySelector('#lg-email')?.value||'').trim(),document.querySelector('#lg-pass')?.value||''];
+ACT.cloudlogin=()=>{openModal(`<div class="modal-in"><h2>Entrar na Loja Vita<small class="en i">Sign in</small></h2>
+  <p class="muted" style="margin:0 0 6px">Use a mesma conta em todos os aparelhos da loja (totem, balcão, celular) para ver os mesmos pedidos e estoque.${ep('Use the same account on every store device.')}</p>
+  <form id="lg-form" autocomplete="on" style="display:grid;gap:10px" onsubmit="event.preventDefault();ACT.lgentrar()">
+    <label style="display:grid;gap:4px;font-weight:600">E-mail <span class="en i">Email</span><input id="lg-email" type="email" autocomplete="username" required style="padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:16px"></label>
+    <label style="display:grid;gap:4px;font-weight:600">Senha <span class="en i">Password</span><input id="lg-pass" type="password" autocomplete="current-password" minlength="6" required style="padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:16px"></label>
+    <div id="lg-msg" role="status" style="min-height:1.2em;font-size:.9em"></div>
+    <button class="btn" type="submit" style="padding:12px">Entrar${en('Sign in')}</button>
+    <button class="btn ghost" type="button" data-act="lgcriar">Criar conta${en('Create account')}</button>
+    <button class="btn ghost" type="button" data-act="lgesqueci">Esqueci a senha${en('Forgot password')}</button>
+    <button class="btn ghost" type="button" data-act="lggoogle">Entrar com Google${en('Google sign-in')}</button>
+  </form></div>`);setTimeout(()=>document.querySelector('#lg-email')?.focus(),50)};
+ACT.lgentrar=()=>{const [e,p]=lgVals();if(!e||!p)return lgMsg('Preencha e-mail e senha.');lgMsg('Entrando…',true);
+  A.signInWithEmailAndPassword(auth,e,p).then(()=>closeModal()).catch(x=>lgMsg(ERR[x.code]||'Não foi possível entrar ('+x.code+').'))};
+ACT.lgcriar=()=>{const [e,p]=lgVals();if(!e||p.length<6)return lgMsg('Digite o e-mail e uma senha com pelo menos 6 caracteres.');lgMsg('Criando a conta…',true);
+  A.createUserWithEmailAndPassword(auth,e,p).then(()=>closeModal()).catch(x=>lgMsg(ERR[x.code]||'Não foi possível criar ('+x.code+').'))};
+ACT.lgesqueci=()=>{const [e]=lgVals();if(!e)return lgMsg('Digite o e-mail primeiro.');
+  A.sendPasswordResetEmail(auth,e).then(()=>lgMsg('Enviamos um link para trocar a senha. Veja o e-mail.',true)).catch(x=>lgMsg(ERR[x.code]||'Não foi possível enviar ('+x.code+').'))};
+ACT.lggoogle=()=>{const p=new A.GoogleAuthProvider();A.signInWithPopup(auth,p).then(()=>closeModal()).catch(e=>lgMsg(/popup-blocked/.test(e.code||'')?'O navegador bloqueou a janela do Google. Use e-mail e senha.':ERR[e.code]||'Não foi possível entrar com Google.'))};
 ACT.cloudlogout=()=>A.signOut(auth).then(()=>location.reload());
 
 (async()=>{
@@ -1133,7 +1154,7 @@ ACT.cloudlogout=()=>A.signOut(auth).then(()=>location.reload());
     try{fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch{fs=F.getFirestore(app)}
     A.getRedirectResult(auth).catch(()=>{});
     A.onAuthStateChanged(auth,async u=>{
-      if(!u){ready=false;document.body.classList.remove('cloud');chip('off','Só neste aparelho · dados de exemplo',['cloudlogin','Entrar com Google']);return}
+      if(!u){ready=false;document.body.classList.remove('cloud');chip('off','Só neste aparelho · dados de exemplo',['cloudlogin','Entrar']);return}
       chip('off','Conectando à nuvem…',null);
       coll=await pickColl(u.uid);
       if(!coll){chip('err','Sem permissão no banco · '+(u.email||''),['cloudlogout','Sair']);return}
