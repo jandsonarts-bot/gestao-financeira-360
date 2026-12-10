@@ -1,5 +1,5 @@
 /* Loja Vita: guarda o app no aparelho para abrir rápido e funcionar sem internet */
-const CACHE = 'loja-vita-v3';
+const CACHE = 'loja-vita-v4';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
