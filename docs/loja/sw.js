@@ -1,5 +1,5 @@
 /* Loja Vita: guarda o app no aparelho para abrir rápido e funcionar sem internet */
-const CACHE = 'loja-vita-v1';
+const CACHE = 'loja-vita-v2';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
@@ -16,14 +16,16 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-/* arquivos do app: primeiro o que está guardado; fontes do Google ficam guardadas na primeira visita */
+/* arquivos do app: primeiro o que está guardado; fontes e o código do Firebase ficam guardados na primeira visita.
+   As conversas com o banco (Firestore e login) nunca passam pelo cache. */
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
+  if (/firestore\.googleapis\.com|identitytoolkit|securetoken|firebaseapp\.com|googleapis\.com\/(?!css)/.test(req.url) && !/fonts\.googleapis/.test(req.url)) return;
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
       const own = req.url.startsWith(self.location.origin);
-      const fonts = /fonts\.(googleapis|gstatic)\.com/.test(req.url);
+      const fonts = /fonts\.(googleapis|gstatic)\.com|www\.gstatic\.com\/firebasejs\//.test(req.url);
       if ((own && res.ok) || (fonts && (res.ok || res.type === 'opaque'))) {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(req, copy));

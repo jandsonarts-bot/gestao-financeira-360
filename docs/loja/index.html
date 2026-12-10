@@ -1067,4 +1067,87 @@ render();
 if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 (()=>{const q=new URLSearchParams(location.search);if(q.get('modo')==='totem'){document.body.classList.add('kiosk');Object.assign(K,{step:'inicio',cart:[],ck:{},sel:null});go('totem')}})();
 </script>
+<style>
+.sync{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;padding:4px 6px 4px 10px;border-radius:999px;background:var(--tint);color:var(--ink)}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.sync.on i{background:#1E9E5A;box-shadow:0 0 0 3px rgba(30,158,90,.18)} .sync.off i{background:#C27C12} .sync.err i{background:#D04E60}
+.sync button{border:0;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;background:var(--brand);color:var(--brand-ink);cursor:pointer}
+body.cloud [data-act="reset"]{display:none}
+</style>
+<script type="module">
+/* Loja Vita na nuvem: mesmo Firebase do Gestão360 (login Google).
+   Cada registro vira um documento: Lp_ produtos, Lo_ pedidos, Ln_ notas, Lm_ movimentações e Lseq (numeração dos pedidos).
+   Sem login, o app continua salvando só neste aparelho. */
+const V='11.10.0',B='https://www.gstatic.com/firebasejs/'+V+'/';
+const CFG={apiKey:"AIzaSyDjKT5ffM6lMcwYzeHwb4fIgkt1boG-Rqw",authDomain:"gestao-financeira-360.firebaseapp.com",projectId:"gestao-financeira-360",storageBucket:"gestao-financeira-360.firebasestorage.app",messagingSenderId:"699492999305",appId:"1:699492999305:web:5bac27bbb8f5642bf42658"};
+const KIND={Lp:'products',Lo:'orders',Ln:'nfs',Lm:'movs'};
+let A,F,auth,fs,coll=null,ready=false,LAST=new Map(),pendingRender=false;
+const localSave=window.save;
+
+/* texto estável (chaves em ordem) para comparar o que mudou */
+const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v===undefined?null:v);
+function toDocs(st){const m=new Map();
+  st.products.forEach((p,i)=>{p.ord=i;m.set('Lp_'+p.id,p)});st.orders.forEach(o=>m.set('Lo_'+o.id,o));st.nfs.forEach(n=>m.set('Ln_'+n.id,n));
+  (st.movs||[]).slice(0,200).forEach(x=>{x.mid=x.mid||(Date.parse(x.data)||Date.now())+'_'+Math.random().toString(36).slice(2,6);m.set('Lm_'+x.mid,x)});
+  m.set('Lseq',{seq:st.seq||1001});return m}
+function fromDocs(docs){const st={products:[],orders:[],nfs:[],movs:[],seq:1001};
+  docs.forEach(d=>{const v=d.data();if(d.id==='Lseq')st.seq=v.seq||1001;else{const k=KIND[d.id.slice(0,2)];if(k)st[k].push(v)}});
+  st.products.sort((a,b)=>(a.ord??0)-(b.ord??0));st.orders.sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+  st.nfs.sort((a,b)=>String(a.data).localeCompare(String(b.data)));st.movs.sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  st.seq=Math.max(st.seq,1001+st.orders.length);return st}
+
+function chip(state,text,btn){const c=document.querySelector('#syncchip');if(!c)return;c.className='sync '+state;
+  c.innerHTML=`<i></i><span>${text}</span>${btn?`<button type="button" data-act="${btn[0]}">${btn[1]}</button>`:''}`}
+function safeRender(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&!a.closest('.ksheet')){pendingRender=true;return}render()}
+document.addEventListener('focusout',()=>{if(pendingRender){pendingRender=false;setTimeout(render,0)}});
+
+async function cloudSave(){if(!ready||!coll)return;const m=toDocs(S),ops=[];
+  for(const [id,v] of m){const j=stable(v);if(LAST.get(id)!==j){LAST.set(id,j);ops.push(['set',id,JSON.parse(JSON.stringify(v))])}}
+  for(const id of [...LAST.keys()])if(!m.has(id)){LAST.delete(id);ops.push(['del',id])}
+  for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(fs);ops.slice(i,i+400).forEach(([op,id,v])=>op==='set'?b.set(F.doc(coll,id),v):b.delete(F.doc(coll,id)));
+    b.commit().catch(e=>{chip('err','Erro ao salvar na nuvem: '+(e.code||e.message),null);console.error(e)})}}
+window.save=function(){if(typeof T!=='undefined'&&T.on)return;if(ready)cloudSave();else localSave()};
+
+/* onde gravar: pasta própria da loja; se as regras do Firebase não deixarem, na pasta de dados da conta */
+async function pickColl(uid){const saved=localStorage.getItem('vita_path_'+uid);
+  const cands=[['lojavita',uid,'items'],['data','users',uid]];if(saved)cands.sort(a=>a.join('/')===saved?-1:1);
+  for(const c of cands){const ref=F.collection(fs,...c);try{await F.setDoc(F.doc(ref,'Lprobe'),{t:Date.now()});await F.deleteDoc(F.doc(ref,'Lprobe'));try{localStorage.setItem('vita_path_'+uid,c.join('/'))}catch{}return ref}catch(e){}}
+  return null}
+
+function onboarding(){openModal(`<div class="modal-in"><h2>Loja Vita na nuvem<small class="en i">Cloud setup</small></h2>
+  <p class="muted" style="margin:0">A conta está conectada e ainda não tem dados da loja. Como você quer começar?${ep('Your account is connected and has no store data yet.')}</p>
+  <button class="opt" data-act="cloudstart" data-v="catalogo"><b>Catálogo Vita, sem vendas${en('Vita catalog, no sales')}</b><small>Os produtos e uniformes oficiais com estoque zerado. Lance o estoque pelas notas fiscais.</small></button>
+  <button class="opt" data-act="cloudstart" data-v="exemplo"><b>Dados de exemplo, para treinar${en('Sample data for training')}</b><small>Produtos, 30 dias de pedidos e notas de exemplo.</small></button>
+  <button class="opt" data-act="cloudstart" data-v="aparelho"><b>Levar o que está neste aparelho${en('Upload this device’s data')}</b><small>Envia para a nuvem os pedidos e o estoque salvos aqui.</small></button></div>`)}
+ACT.cloudstart=d=>{let st;if(d.v==='exemplo')st=seed();else if(d.v==='catalogo'){st=seed();st.orders=[];st.nfs=[];st.movs=[];st.seq=1001;st.products.forEach(p=>p.sizes.forEach(s=>p.estoque[s]=0))}else st=S;
+  S=st;closeModal();cloudSave();render();toast('Loja Vita salva na nuvem · Saved to the cloud')};
+ACT.cloudlogin=()=>{const p=new A.GoogleAuthProvider();A.signInWithPopup(auth,p).catch(e=>{if(e&&/popup/.test(e.code||''))A.signInWithRedirect(auth,p);else toast('Não foi possível entrar. Tente de novo.')})};
+ACT.cloudlogout=()=>A.signOut(auth).then(()=>location.reload());
+
+(async()=>{
+  const d=document.querySelector('.demo');if(d){d.id='syncchip'}
+  chip('off','Conectando…',null);
+  try{
+    const m=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+    A=m[1];F=m[2];const app=m[0].initializeApp(CFG);auth=A.getAuth(app);
+    try{fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch{fs=F.getFirestore(app)}
+    A.getRedirectResult(auth).catch(()=>{});
+    A.onAuthStateChanged(auth,async u=>{
+      if(!u){ready=false;document.body.classList.remove('cloud');chip('off','Só neste aparelho · dados de exemplo',['cloudlogin','Entrar com Google']);return}
+      chip('off','Conectando à nuvem…',null);
+      coll=await pickColl(u.uid);
+      if(!coll){chip('err','Sem permissão no banco · '+(u.email||''),['cloudlogout','Sair']);return}
+      document.body.classList.add('cloud');
+      F.onSnapshot(coll,snap=>{
+        const docs=snap.docs.filter(x=>/^L(p|o|n|m)_|^Lseq$/.test(x.id));
+        if(ready&&snap.metadata.hasPendingWrites)return;
+        LAST=new Map(docs.map(x=>[x.id,stable(x.data())]));
+        if(!docs.length){ready=true;onboarding();chip('on','Nuvem · '+(u.displayName||u.email),['cloudlogout','Sair']);return}
+        S=fromDocs(docs);ready=true;safeRender();
+        chip('on','Nuvem · '+(u.displayName||u.email)+(snap.metadata.fromCache?' · sem internet, salvando quando voltar':''),['cloudlogout','Sair']);
+      },e=>{chip('err','Erro na nuvem: '+(e.code||e.message),['cloudlogout','Sair'])});
+    });
+  }catch(e){chip('off','Só neste aparelho (sem conexão com a nuvem)',null)}
+})();
+</script>
 </html>
