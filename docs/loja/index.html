@@ -1160,13 +1160,17 @@ ACT.cloudlogout=()=>A.signOut(auth).then(()=>location.reload());
       coll=await pickColl(u.uid);
       if(!coll){chip('err','Sem permissão no banco · '+(u.email||''),['cloudlogout','Sair']);return}
       document.body.classList.add('cloud');
-      F.onSnapshot(coll,snap=>{
+      const nm=()=>'Nuvem · '+(u.displayName||u.email);let seen=false;
+      F.onSnapshot(coll,{includeMetadataChanges:true},snap=>{
+        const tag=snap.metadata.fromCache?' · sem internet, salvando quando voltar':'';
         const docs=snap.docs.filter(x=>/^L(p|o|n|m)_|^Lseq$/.test(x.id));
-        if(ready&&snap.metadata.hasPendingWrites)return;
+        if(ready&&(snap.metadata.hasPendingWrites||(seen&&!snap.docChanges().length))){chip('on',nm()+tag,['cloudlogout','Sair']);return}
         LAST=new Map(docs.map(x=>[x.id,stable(x.data())]));
+        if(!docs.length&&snap.metadata.fromCache){chip('off','Conectando à nuvem…',null);return}
+        seen=true;
         if(!docs.length){ready=true;onboarding();chip('on','Nuvem · '+(u.displayName||u.email),['cloudlogout','Sair']);return}
         S=fromDocs(docs);ready=true;safeRender();
-        chip('on','Nuvem · '+(u.displayName||u.email)+(snap.metadata.fromCache?' · sem internet, salvando quando voltar':''),['cloudlogout','Sair']);
+        chip('on',nm()+tag,['cloudlogout','Sair']);
       },e=>{chip('err','Erro na nuvem: '+(e.code||e.message),['cloudlogout','Sair'])});
     });
   }catch(e){chip('off','Só neste aparelho (sem conexão com a nuvem)',null)}
