@@ -1,0 +1,25 @@
+{
+  "name": "Loja Vita · Colégio Vita",
+  "short_name": "Loja Vita",
+  "description": "Loja da escola no Gestão360: totem, pedidos, estoque, notas fiscais e painel de vendas.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./#totem",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#4A2484",
+  "theme_color": "#4A2484",
+  "categories": ["shopping", "education", "business"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Totem em tela cheia", "short_name": "Totem", "url": "./?modo=totem#totem", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Pedidos", "url": "./#pedidos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Estoque", "url": "./#estoque", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Painel de vendas", "url": "./#painel", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
