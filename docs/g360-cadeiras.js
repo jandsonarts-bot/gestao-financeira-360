@@ -24,11 +24,12 @@
     document.getElementById('g360CadQ').addEventListener('input',atual);document.getElementById('g360CadF').addEventListener('change',atual);
     o.addEventListener('click',function(e){if(e.target===o)fechar();});document.getElementById('g360CadX').addEventListener('click',fechar);
   }
+  function colocar(b,txt,abrir){var n=0;(function t(){var mm=document.querySelector('#g360Mais > div');if(mm){var x=document.createElement('button');x.type='button';x.textContent=txt;x.addEventListener('click',function(){var m=document.getElementById('g360Mais');if(m)m.classList.remove('open');abrir();});mm.appendChild(x);}else if(n++<6){setTimeout(t,500);}else{document.body.appendChild(b);}})();}
   function btn(){
     if(document.getElementById('g360CadBtn')||!document.body)return;
     var b=document.createElement('button');b.id='g360CadBtn';b.type='button';b.textContent='🪑 Cadeiras';
     b.style.cssText='position:fixed;left:12px;bottom:128px;z-index:9999;padding:10px 14px;border:0;border-radius:22px;background:#4b3fa7;color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3)';
-    b.addEventListener('click',abrir);document.body.appendChild(b);
+    b.addEventListener('click',abrir);colocar(b,'Cadeiras',abrir);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',btn);else btn();
 })();
