@@ -180,3 +180,157 @@
   window.g360Pro={dados:dados,csv:csv,relatorioHTML:relatorioHTML,autoteste:autoteste,esc:esc,csvCampo:csvCampo,brl:brl};
   setInterval(function(){try{cardDiag();}catch(e){}try{cardTermos();}catch(e){}try{cardRel();}catch(e){}try{avisoBackup();}catch(e){}try{onboarding();}catch(e){}},1500);
 })();
+
+/* Gestão 360 · aba Anotações: caderno pautado com tópicos (docs com id 'n...') */
+(function(){
+  if(window.g360Notas)return;
+  function $(i){return document.getElementById(i);}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  var lista=[],ativo=null,tm=null,tt=null;
+  try{ativo=localStorage.getItem('g360_notas_ativo');}catch(e){}
+  function ehNota(x){return String(x&&x.id||'').charAt(0)==='n'&&typeof x.nome==='string';}
+  function ordena(a){return a.filter(ehNota).sort(function(x,y){return (x.ord||0)-(y.ord||0);});}
+  var _split=window.splitAll;
+  window.splitAll=function(all){
+    _split(all);
+    lista=ordena(all);window.notasLista=lista;
+    var s=$('tab-notas');
+    if(s&&s.style.display!=='none'&&document.activeElement!==$('ntTxt'))render();
+  };
+
+  var css=document.createElement('style');
+  css.textContent=
+    '#tab-notas .nt-tabs{display:flex;gap:6px;overflow-x:auto;padding:0 0 0;scrollbar-width:none}'+
+    '#tab-notas .nt-tabs::-webkit-scrollbar{display:none}'+
+    '#tab-notas .nt-tab{flex:none;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;font-size:14px;color:var(--tx2);background:var(--neu,#0a1a3a);border:1px solid var(--bd);border-bottom:0;border-radius:12px 12px 0 0;padding:9px 14px;cursor:pointer}'+
+    '#tab-notas .nt-tab.on{background:var(--card);color:var(--tx);font-weight:700}'+
+    '#tab-notas .nt-tab.nv{background:transparent;border-style:dashed;color:var(--ac);font-weight:600}'+
+    '#tab-notas .nt-page{background:var(--card);border:1px solid var(--bd);border-radius:0 14px 14px 14px;overflow:hidden}'+
+    '#tab-notas .nt-bar{display:flex;align-items:center;gap:8px;padding:12px 14px 4px}'+
+    '#tab-notas .nt-bar h2{flex:1;margin:0;font-size:17px;line-height:1.25}'+
+    '#tab-notas .nt-ib{font:inherit;font-size:13px;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;cursor:pointer}'+
+    '#tab-notas .nt-ib.d{color:#ff4d8d}'+
+    '#tab-notas .nt-sub{padding:0 14px 6px;font-size:12px;color:var(--tx2)}'+
+    '#ntTxt{display:block;width:100%;min-height:62vh;border:0;outline:0;resize:vertical;color:var(--tx);'+
+      'font:18px/32px "Segoe Print","Bradley Hand","Comic Sans MS",cursive,system-ui;padding:6px 16px 24px 48px;'+
+      'background-color:transparent;background-attachment:local;'+
+      'background-image:linear-gradient(to right,transparent 38px,rgba(255,77,141,.55) 38px,rgba(255,77,141,.55) 40px,transparent 40px),repeating-linear-gradient(to bottom,transparent 0,transparent 31px,rgba(143,166,201,.28) 31px,rgba(143,166,201,.28) 32px)}'+
+    '#tab-notas .nt-vazio{padding:22px 16px;color:var(--tx2)}#tab-notas .nt-vazio .btn{margin:6px 6px 0 0}'+
+    '#ntOv{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:20px}'+
+    '#ntOv.open{display:flex}'+
+    '#ntOv .dl{width:100%;max-width:420px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:16px;padding:16px}'+
+    '#ntOv h3{margin:0 0 10px;font-size:16px}#ntOv input{width:100%;box-sizing:border-box}'+
+    '#ntOv .rw{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}'+
+    '#ntMsg{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:70;background:var(--card);color:var(--tx2);border:1px solid var(--bd);border-radius:999px;padding:6px 14px;font:600 12px system-ui,sans-serif;opacity:0;transition:opacity .3s;pointer-events:none}';
+  document.head.appendChild(css);
+
+  var main=document.querySelector('main');if(!main)return;
+  var sec=document.createElement('section');sec.id='tab-notas';sec.style.display='none';
+  sec.innerHTML='<div class="nt-tabs" id="ntTabs"></div>'+
+    '<div class="nt-page" id="ntPage">'+
+      '<div id="ntVazio" class="nt-vazio" style="display:none"></div>'+
+      '<div id="ntEd"><div class="nt-bar"><h2 id="ntTit"></h2><button type="button" class="nt-ib" id="ntRen">Renomear</button><button type="button" class="nt-ib d" id="ntDel">Apagar</button></div>'+
+      '<div class="nt-sub" id="ntSub"></div>'+
+      '<textarea id="ntTxt" placeholder="Escreva aqui, linha por linha…" spellcheck="true"></textarea></div>'+
+    '</div>';
+  main.appendChild(sec);
+  var ov=document.createElement('div');ov.id='ntOv';ov.innerHTML='<div class="dl" id="ntDl"></div>';document.body.appendChild(ov);
+  var msgEl=document.createElement('div');msgEl.id='ntMsg';document.body.appendChild(msgEl);
+  ov.addEventListener('click',function(e){if(e.target===ov)fecha();});
+
+  function msg(x){msgEl.textContent=x;msgEl.style.opacity='1';clearTimeout(tt);tt=setTimeout(function(){msgEl.style.opacity='0';},1600);}
+  function fecha(){ov.classList.remove('open');}
+  function cur(){for(var i=0;i<lista.length;i++)if(lista[i].id===ativo)return lista[i];return lista[0]||null;}
+  function fmt(iso){var d=new Date(iso);if(isNaN(d))return '';return d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
+
+  function salvar(){
+    clearTimeout(tm);tm=null;
+    var c=cur();if(!c||!$('ntTxt'))return;
+    if(c.texto===$('ntTxt').value)return;
+    c.texto=$('ntTxt').value;c.em=new Date().toISOString();
+    $('ntSub').textContent='Editado em '+fmt(c.em);
+    Promise.resolve().then(function(){return saveDoc(c);}).then(function(){msg('Salvo');}).catch(function(){msg('Não consegui salvar');});
+  }
+
+  function render(){
+    var c=cur();
+    if(c){ativo=c.id;try{localStorage.setItem('g360_notas_ativo',ativo);}catch(e){}}
+    var h='';
+    lista.forEach(function(n){h+='<button type="button" class="nt-tab'+(c&&n.id===c.id?' on':'')+'" data-id="'+esc(n.id)+'">'+esc(n.nome)+'</button>';});
+    h+='<button type="button" class="nt-tab nv" id="ntNovo">＋ Novo tópico</button>';
+    $('ntTabs').innerHTML=h;
+    Array.prototype.forEach.call($('ntTabs').querySelectorAll('.nt-tab[data-id]'),function(b){b.onclick=function(){salvar();ativo=b.getAttribute('data-id');render();};});
+    $('ntNovo').onclick=novo;
+    if(!c){
+      $('ntEd').style.display='none';
+      var v=$('ntVazio');v.style.display='';
+      v.innerHTML='<p style="margin:0 0 8px">Nenhum tópico ainda. Crie um para começar a escrever.</p><button type="button" class="btn" id="ntSug">Criar “Manutenção e solicitações de compras nas férias”</button><button type="button" class="btn sec" id="ntOutro">Outro nome…</button>';
+      $('ntSug').onclick=function(){criar('Manutenção e solicitações de compras nas férias');};
+      $('ntOutro').onclick=novo;
+      return;
+    }
+    $('ntVazio').style.display='none';$('ntEd').style.display='';
+    $('ntTit').textContent=c.nome;
+    $('ntSub').textContent=c.em?'Editado em '+fmt(c.em):'';
+    if($('ntTxt').getAttribute('data-id')!==c.id||document.activeElement!==$('ntTxt')){$('ntTxt').value=c.texto||'';$('ntTxt').setAttribute('data-id',c.id);}
+    var on=$('ntTabs').querySelector('.nt-tab.on');if(on&&on.scrollIntoView)try{on.scrollIntoView({inline:'nearest',block:'nearest'});}catch(e){}
+  }
+
+  function dialogo(titulo,valor,ok){
+    var d=$('ntDl');
+    d.innerHTML='<h3>'+esc(titulo)+'</h3><input type="text" id="ntIn" maxlength="80" placeholder="Ex: Manutenção nas férias" value="'+esc(valor)+'"><div class="rw"><button type="button" class="btn sec" id="ntNo">Cancelar</button><button type="button" class="btn" id="ntOk">Salvar</button></div>';
+    ov.classList.add('open');
+    var i=$('ntIn');i.focus();i.select();
+    function go(){var v=i.value.trim();if(!v)return;fecha();ok(v);}
+    $('ntNo').onclick=fecha;$('ntOk').onclick=go;
+    i.onkeydown=function(e){if(e.key==='Enter')go();else if(e.key==='Escape')fecha();};
+  }
+  function criar(nome){
+    salvar();
+    var o={id:'n'+Date.now(),nome:nome,texto:'',ord:Date.now(),em:new Date().toISOString()};
+    lista.push(o);ativo=o.id;render();
+    Promise.resolve().then(function(){return saveDoc(o);}).then(function(){msg('Tópico criado');}).catch(function(){msg('Não consegui salvar');});
+    setTimeout(function(){var t=$('ntTxt');if(t&&t.offsetParent)t.focus();},60);
+  }
+  function novo(){dialogo('Novo tópico','',criar);}
+  $('ntRen').onclick=function(){var c=cur();if(!c)return;dialogo('Renomear tópico',c.nome,function(v){c.nome=v;c.em=new Date().toISOString();render();Promise.resolve().then(function(){return saveDoc(c);}).then(function(){msg('Salvo');}).catch(function(){msg('Não consegui salvar');});});};
+  $('ntDel').onclick=function(){
+    var c=cur();if(!c)return;
+    var d=$('ntDl');
+    d.innerHTML='<h3>Apagar “'+esc(c.nome)+'”?</h3><p style="margin:0;color:var(--tx2)">O texto deste tópico será perdido e não dá para desfazer.</p><div class="rw"><button type="button" class="btn sec" id="ntNo">Cancelar</button><button type="button" class="btn" id="ntOk" style="background:#ff4d8d;color:#fff">Apagar</button></div>';
+    ov.classList.add('open');
+    $('ntNo').onclick=fecha;
+    $('ntOk').onclick=function(){
+      fecha();var id=c.id;
+      lista=lista.filter(function(x){return x.id!==id;});ativo=lista[0]?lista[0].id:null;render();
+      Promise.resolve().then(function(){return delDoc(id);}).then(function(){msg('Tópico apagado');}).catch(function(){msg('Não consegui apagar');});
+    };
+  };
+  $('ntTxt').addEventListener('input',function(){clearTimeout(tm);tm=setTimeout(salvar,800);});
+  $('ntTxt').addEventListener('blur',salvar);
+  window.addEventListener('pagehide',salvar);
+
+  /* botão na barra inferior */
+  var nav=$('g360Nav'),mais=$('nv-mais');
+  var bt=document.createElement('button');bt.type='button';bt.id='nv-notas';
+  bt.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2z"/><path d="M6 19a2 2 0 0 1 2-2h11M10 8h5M10 12h5"/></svg><span>Anotações</span>';
+  if(nav){if(mais)nav.insertBefore(bt,mais);else nav.appendChild(bt);}
+  var ALL=['home','pg','agenda','graf','sim','gastos','extrato','cartoes','poup','casal','calc','config'];
+  var _tab=window.tab;
+  window.tab=function(n){
+    if(n==='notas'){
+      ALL.forEach(function(t){var e=$('tab-'+t);if(e)e.style.display='none';});
+      sec.style.display='block';
+      Array.prototype.forEach.call(document.querySelectorAll('#g360Nav button'),function(b){b.className='';});
+      bt.className='on';
+      if(!lista.length&&!window.store&&window.localAll)lista=ordena(window.localAll);
+      render();
+    }else{
+      if(sec.style.display!=='none'){salvar();sec.style.display='none';}
+      bt.className='';
+      _tab(n);
+    }
+  };
+  bt.onclick=function(){window.tab('notas');window.scrollTo(0,0);};
+  window.g360Notas={abrir:function(){window.tab('notas');},lista:function(){return lista;}};
+})();
